@@ -1,0 +1,240 @@
+{
+  "info": {
+    "_postman_id": "3435a4dc-1a6e-457d-bd4a-43f952f98d01",
+    "name": "College Management System API",
+    "description": "REST API regression collection for the dedicated local test environment. Set the environment values before running. Never use production credentials or a production base URL.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "adminEmail", "value": "" },
+    { "key": "adminPassword", "value": "" },
+    { "key": "uniqueSuffix", "value": "{{$timestamp}}" }
+  ],
+  "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Login - valid Admin",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"identifier\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/auth/login"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('returns 200', () => pm.response.to.have.status(200));",
+            "const body = pm.response.json();",
+            "const token = body.token || (body.data && body.data.token);",
+            "const user = body.user || (body.data && body.data.user);",
+            "pm.expect(token, 'JWT token').to.be.a('string').and.not.empty;",
+            "pm.expect(user, 'user').to.be.an('object');",
+            "pm.environment.set('token', token);"
+          ] } }]
+        },
+        {
+          "name": "Login - invalid password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"identifier\": \"{{adminEmail}}\",\n  \"password\": \"WrongPass_123\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/auth/login"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('rejects invalid credentials', () => pm.expect(pm.response.code).to.be.oneOf([400, 401]));",
+            "pm.expect(pm.response.json().message).to.be.a('string');"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "Health and dashboard",
+      "item": [
+        {
+          "name": "Health check",
+          "request": { "method": "GET", "url": "{{serverUrl}}/health" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('service is healthy', () => pm.response.to.have.status(200));",
+            "pm.expect(pm.response.json()).to.have.property('success', true);"
+          ] } }]
+        },
+        {
+          "name": "Get dashboard summary",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/dashboard" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('returns dashboard data', () => pm.response.to.have.status(200));",
+            "const body = pm.response.json(); pm.expect(body.success).to.eql(true);",
+            "const data = body.data; pm.expect(data).to.include.keys('totalStudents', 'totalFaculty', 'totalCourses', 'attendance', 'fees');"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "Students",
+      "item": [
+        {
+          "name": "Get students",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/students?page=1&limit=10" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('returns student list', () => pm.response.to.have.status(200));",
+            "const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body.data.items).to.be.an('array');"
+          ] } }]
+        },
+        {
+          "name": "Add student",
+          "request": {
+            "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"studentId\": \"STUAPI{{uniqueSuffix}}\",\n  \"fullName\": \"API Test Student\",\n  \"email\": \"api.student.{{uniqueSuffix}}@example.test\",\n  \"mobile\": \"9876543210\",\n  \"department\": \"Computer Science\",\n  \"course\": \"B.Tech Computer Science\",\n  \"year\": \"1st Year\",\n  \"gender\": \"Other\",\n  \"dob\": \"2004-05-14\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/students"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('creates student', () => pm.response.to.have.status(201));",
+            "const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body.data).to.have.property('_id');",
+            "pm.environment.set('studentId', body.data._id);",
+            "pm.environment.set('studentBusinessId', body.data.studentId);",
+            "pm.environment.set('studentEmail', body.data.email);"
+          ] } }]
+        },
+        {
+          "name": "Reject duplicate student",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"studentId\":\"{{studentBusinessId}}\",\"fullName\":\"Duplicate API Student\",\"email\":\"{{studentEmail}}\",\"mobile\":\"9876543210\",\"department\":\"Computer Science\",\"course\":\"B.Tech Computer Science\",\"year\":\"1st Year\",\"gender\":\"Other\",\"dob\":\"2004-05-14\"}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/students" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('rejects a duplicate record', () => pm.expect(pm.response.code).to.be.oneOf([400, 409]));",
+            "pm.expect(pm.response.json().message).to.be.a('string');"
+          ] } }]
+        },
+        {
+          "name": "Update student",
+          "request": { "method": "PATCH", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"mobile\": \"9123456789\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/students/{{studentId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('updates student', () => pm.response.to.have.status(200));",
+            "pm.expect(pm.response.json().data.mobile).to.eql('9123456789');"
+          ] } }]
+        },
+        {
+          "name": "Delete student",
+          "request": { "method": "DELETE", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/students/{{studentId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('deletes student', () => pm.response.to.have.status(200));",
+            "pm.expect(pm.response.json().success).to.eql(true);"
+          ] } }]
+        },
+        {
+          "name": "Reject student without token",
+          "request": { "method": "GET", "url": "{{baseUrl}}/students" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('returns 401 without a token', () => pm.response.to.have.status(401));"
+          ] } }]
+        },
+        {
+          "name": "Reject invalid student email",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"studentId\":\"BAD{{uniqueSuffix}}\",\"fullName\":\"Bad Email\",\"email\":\"bad-email\",\"mobile\":\"9876543210\",\"department\":\"Computer Science\",\"course\":\"B.Tech Computer Science\",\"year\":\"1st Year\",\"gender\":\"Other\",\"dob\":\"2004-05-14\"}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/students" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('returns validation error', () => pm.expect(pm.response.code).to.be.oneOf([400, 422]));",
+            "pm.expect(pm.response.json().message).to.be.a('string');"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "Faculty",
+      "item": [
+        {
+          "name": "Get faculty",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/faculty?page=1&limit=10" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('returns faculty list', () => pm.response.to.have.status(200));",
+            "pm.expect(pm.response.json().data.items).to.be.an('array');"
+          ] } }]
+        },
+        {
+          "name": "Add faculty",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"facultyId\":\"FACAPI{{uniqueSuffix}}\",\"name\":\"API Faculty\",\"email\":\"api.faculty.{{uniqueSuffix}}@example.test\",\"department\":\"Computer Science\",\"designation\":\"Lecturer\"}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/faculty" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('creates faculty', () => pm.response.to.have.status(201));",
+            "pm.environment.set('facultyId', pm.response.json().data._id);"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "Courses",
+      "item": [
+        {
+          "name": "Get courses",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/courses?page=1&limit=10" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('returns course list', () => pm.response.to.have.status(200));",
+            "pm.expect(pm.response.json().data.items).to.be.an('array');"
+          ] } }]
+        },
+        {
+          "name": "Add course",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"courseId\":\"API{{uniqueSuffix}}\",\"courseName\":\"API Testing Course\",\"department\":\"Computer Science\",\"duration\":\"6 Months\",\"credits\":12}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/courses" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('creates course', () => pm.response.to.have.status(201));",
+            "pm.environment.set('courseId', pm.response.json().data._id);"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "Attendance",
+      "item": [
+        {
+          "name": "Get attendance",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/attendance?page=1&limit=10" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('returns attendance list', () => pm.response.to.have.status(200));",
+            "pm.expect(pm.response.json().data.items).to.be.an('array');"
+          ] } }]
+        },
+        {
+          "name": "Mark attendance",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"studentId\":\"{{seedStudentCode}}\",\"date\":\"{{attendanceDate}}\",\"status\":\"Present\"}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/attendance/mark" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('marks or updates attendance', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+            "pm.expect(pm.response.json().data).to.have.property('status', 'Present');"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "Fees",
+      "item": [
+        {
+          "name": "Get fee records",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/fees?page=1&limit=10" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('returns fee records', () => pm.response.to.have.status(200));",
+            "pm.expect(pm.response.json().data.items).to.be.an('array');"
+          ] } }]
+        },
+        {
+          "name": "Add fee record",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"studentId\":\"{{seedStudentCode}}\",\"title\":\"API Test Fee\",\"totalAmount\":5000,\"dueDate\":\"2027-01-15\"}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/fees" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('creates fee record', () => pm.response.to.have.status(201));",
+            "pm.environment.set('feeId', pm.response.json().data._id);"
+          ] } }]
+        },
+        {
+          "name": "Record simulated payment",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"amount\":500,\"method\":\"UPI (Simulated)\",\"note\":\"Postman regression payment\"}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/fees/{{feeId}}/payment" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('records simulated payment', () => pm.response.to.have.status(200));",
+            "const fee = pm.response.json().data; pm.expect(fee.paidAmount).to.be.above(0); pm.expect(fee.status).to.be.oneOf(['Partial', 'Paid']);"
+          ] } }]
+        },
+        {
+          "name": "Reject overpayment",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"amount\":999999999,\"method\":\"UPI (Simulated)\"}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/fees/{{feeId}}/payment" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('rejects overpayment', () => pm.expect(pm.response.code).to.be.oneOf([400, 422]));",
+            "pm.expect(pm.response.json().message).to.be.a('string');"
+          ] } }]
+        }
+      ]
+    }
+  ]
+}
